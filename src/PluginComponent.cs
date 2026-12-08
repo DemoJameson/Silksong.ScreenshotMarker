@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Silksong.ScreenshotMarker;
 
@@ -13,12 +12,6 @@ namespace Silksong.ScreenshotMarker;
 /// </summary>
 public abstract class PluginComponent : MonoBehaviour {
     public static ManualLogSource Logger => Plugin.LogSource;
-
-    private static string? currentSceneName;
-
-    public static string CurrentSceneName => GameManager.instance.sceneName;
-
-    public static string PreviousSceneName => GameManager.instance.lastSceneName;
 
     /// <summary>
     /// Must be called on plugin.Awake();

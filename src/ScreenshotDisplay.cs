@@ -1,8 +1,9 @@
-using Silksong.ScreenshotMarker;
 using Silksong.ScreenshotMarker.Extensions;
 using System.IO;
 using UnityEngine;
 using UnityEngine.UI;
+
+namespace Silksong.ScreenshotMarker;
 
 public class ScreenshotDisplay : MonoBehaviour {
     private static ScreenshotDisplay? instance;
@@ -119,7 +120,7 @@ public class ScreenshotDisplayController : MonoBehaviour {
             inputActions.OpenInventoryTools.WasPressed ||
             inputActions.OpenInventoryQuests.WasPressed ||
             inputActions.Pause.WasPressed
-            ) {
+           ) {
             ScreenshotDisplay.Close();
         }
     }
