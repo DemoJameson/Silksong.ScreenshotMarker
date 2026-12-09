@@ -1,6 +1,5 @@
 using BepInEx;
 using GlobalEnums;
-using HarmonyLib;
 using Newtonsoft.Json;
 using Silksong.ScreenshotMarker.Extensions;
 using System;
@@ -11,7 +10,6 @@ using System.Linq;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.UIElements;
 using Image = UnityEngine.UI.Image;
 using Random = UnityEngine.Random;
 
@@ -24,6 +22,7 @@ public partial class MarkerManager : PluginComponent {
     private static string markerNamePrefix = "ScreenshotMarker_";
     private static MapMarkerMenu.MarkerTypes ScreenshotMarkerType = (MapMarkerMenu.MarkerTypes)9527;
     private static AudioSource placeAudioSource = null!;
+    private static readonly HashSet<int> previewMigrationStarted = [];
     private static int currentSaveSlot => GameManager._instance.profileID;
 
     private void Awake() {
@@ -44,10 +43,10 @@ public partial class MarkerManager : PluginComponent {
 
         Destroy(sprite);
         Destroy(placeAudioSource);
-        ScreenshotDisplay.Close();
     }
 
     private void LateUpdate() {
+        UpdateMapPreview();
         if (!PluginConfig.Enabled.Value) {
             return;
         }
@@ -106,7 +105,7 @@ public partial class MarkerManager : PluginComponent {
             }
         }
 
-        string fileName = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + (RenoDxOrLumaEnabled ? ".exr" : ".png");
+        string fileName = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".png";
         string filePath = GetScreenshotFilePath(saveSlot, fileName);
 
         var markerData = new MarkerData {
@@ -161,7 +160,9 @@ public partial class MarkerManager : PluginComponent {
 
     private static void RemoveMarkerData(MarkerData markerData) {
         if (markerDataList.Remove(markerData)) {
-            File.Delete(GetScreenshotFilePath(currentSaveSlot, markerData.FileName));
+            string screenshotPath = GetScreenshotFilePath(currentSaveSlot, markerData.FileName);
+            File.Delete(screenshotPath);
+            File.Delete(ScreenshotPreview.GetPreviewFilePath(screenshotPath));
             SaveMakers(currentSaveSlot);
         }
     }
@@ -200,10 +201,11 @@ public partial class MarkerManager : PluginComponent {
 
         screenshot.Apply();
 
-        if (RenoDxOrLumaEnabled) {
-            File.WriteAllBytes(filePath, screenshot.EncodeToEXR(Texture2D.EXRFlags.CompressPIZ));
-        } else {
-            File.WriteAllBytes(filePath, screenshot.EncodeToPNG());
+        File.WriteAllBytes(filePath, EncodePng(screenshot));
+
+        try {
+            SavePreviewThumbnail(filePath, screenshot);
+        } catch {
         }
 
         camera.targetTexture = origTargetTexture;
@@ -212,6 +214,104 @@ public partial class MarkerManager : PluginComponent {
         Destroy(screenshot);
     }
 
+    private static void StartPreviewThumbnailMigration(int saveSlot) {
+        if (!Plugin.Instance || !previewMigrationStarted.Add(saveSlot)) {
+            return;
+        }
+
+        Plugin.Instance.StartCoroutine(EnsurePreviewThumbnails(saveSlot));
+    }
+
+    private static IEnumerator EnsurePreviewThumbnails(int saveSlot) {
+        foreach (MarkerData markerData in markerDataList.ToList()) {
+            string filePath = GetScreenshotFilePath(saveSlot, markerData.FileName);
+            if (!File.Exists(filePath)) {
+                continue;
+            }
+
+            bool isExr = Path.GetExtension(filePath).Equals(".exr", StringComparison.OrdinalIgnoreCase);
+            string previewPath = ScreenshotPreview.GetPreviewFilePath(filePath);
+            if (!isExr && File.Exists(previewPath)) {
+                continue;
+            }
+
+            Texture2D? source = null;
+            try {
+                byte[] bytes = File.ReadAllBytes(filePath);
+                source = new Texture2D(2, 2);
+                if (!source.LoadImage(bytes)) {
+                    continue;
+                }
+
+                if (isExr) {
+                    string pngPath = Path.ChangeExtension(filePath, ".png");
+                    string oldFileName = markerData.FileName;
+                    string oldPreviewPath = ScreenshotPreview.GetPreviewFilePath(filePath);
+                    File.WriteAllBytes(pngPath, EncodePng(source));
+                    markerData.FileName = Path.GetFileName(pngPath);
+                    try {
+                        SaveMakers(saveSlot);
+                    } catch {
+                        markerData.FileName = oldFileName;
+                        File.Delete(pngPath);
+                        throw;
+                    }
+
+                    File.Delete(oldPreviewPath);
+                    File.Delete(filePath);
+                    filePath = pngPath;
+                    previewPath = ScreenshotPreview.GetPreviewFilePath(filePath);
+                }
+
+                if (!File.Exists(previewPath)) {
+                    SavePreviewThumbnail(filePath, source);
+                }
+            } catch {
+            } finally {
+                if (source) {
+                    Destroy(source);
+                }
+            }
+
+            yield return null;
+        }
+    }
+    private static byte[] EncodePng(Texture2D source) {
+        Texture2D pngTexture = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+        try {
+            pngTexture.SetPixels(source.GetPixels());
+            pngTexture.Apply();
+            return pngTexture.EncodeToPNG();
+        } finally {
+            Destroy(pngTexture);
+        }
+    }
+
+    private static void SavePreviewThumbnail(string filePath, Texture2D source) {
+        float scale = Mathf.Min(
+            (float)ScreenshotPreview.ThumbnailMaxWidth / source.width,
+            (float)ScreenshotPreview.ThumbnailMaxHeight / source.height);
+        int width = Mathf.Max(1, Mathf.RoundToInt(source.width * scale));
+        int height = Mathf.Max(1, Mathf.RoundToInt(source.height * scale));
+        Color[] sourcePixels = source.GetPixels();
+        Color[] thumbnailPixels = new Color[width * height];
+        for (int y = 0; y < height; y++) {
+            int sourceY = y * source.height / height;
+            for (int x = 0; x < width; x++) {
+                int sourceX = x * source.width / width;
+                thumbnailPixels[y * width + x] = sourcePixels[sourceY * source.width + sourceX];
+            }
+        }
+
+        Texture2D thumbnail = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        try {
+            thumbnail.SetPixels(thumbnailPixels);
+            thumbnail.Apply();
+            File.WriteAllBytes(ScreenshotPreview.GetPreviewFilePath(filePath), thumbnail.EncodeToPNG());
+        } finally {
+            Destroy(thumbnail);
+        }
+    }
     private static IEnumerator CreateFlashEffect() {
         GameObject flashObject = new GameObject("ScreenshotMarker_Flash");
         Canvas canvas = flashObject.AddComponent<Canvas>();
@@ -220,7 +320,7 @@ public partial class MarkerManager : PluginComponent {
 
         CanvasScaler scaler = flashObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
+        scaler.referenceResolution = new Vector2(Screen.width, Screen.height);
 
         Image flashImage = flashObject.AddComponent<Image>();
         float defaultAlpha = 0.25f;

@@ -1,5 +1,4 @@
-﻿using BepInEx.Logging;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -11,8 +10,6 @@ namespace Silksong.ScreenshotMarker;
 /// All plugin component will be added in Plugin.Awake();
 /// </summary>
 public abstract class PluginComponent : MonoBehaviour {
-    public static ManualLogSource Logger => Plugin.LogSource;
-
     /// <summary>
     /// Must be called on plugin.Awake();
     /// </summary>
@@ -24,6 +21,15 @@ public abstract class PluginComponent : MonoBehaviour {
 
         foreach (Type type in componentTypes) {
             gameObject.AddComponent(type);
+        }
+    }
+
+    /// <summary>
+    /// Destroys all plugin components attached to the plugin game object.
+    /// </summary>
+    public static void DestroyAll(GameObject gameObject) {
+        foreach (PluginComponent component in gameObject.GetComponents<PluginComponent>()) {
+            UnityEngine.Object.Destroy(component);
         }
     }
 
