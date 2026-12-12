@@ -1,7 +1,8 @@
 # Changelog
 
-## 1.3.1
+## Unrelease
 * fix: Keep screenshot markers isolated to their own island map in the Sea of Sorrow DLC.
+* fix: The screenshot volume does not follow the game settings.
 
 ## 1.3.0
 * feat: Add ModMenu configuration with sliders for Screenshot Scale and Preview Scale.

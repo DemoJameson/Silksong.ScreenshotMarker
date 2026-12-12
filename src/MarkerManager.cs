@@ -130,8 +130,18 @@ public partial class MarkerManager : PluginComponent {
         VibrationManager.PlayVibrationClipOneShot(markerMenu.placementVibration);
         if (!placeAudioSource) {
             placeAudioSource = new GameObject("ScreenshotMarker_PlaceAudioSource").AddComponent<AudioSource>();
-            AudioClip clip = markerMenu.placeClip;
-            placeAudioSource.clip = clip;
+            placeAudioSource.clip = markerMenu.placeClip;
+            placeAudioSource.playOnAwake = false;
+
+            AudioSource menuAudioSource = markerMenu.audioSource;
+            if (menuAudioSource) {
+                placeAudioSource.outputAudioMixerGroup = menuAudioSource.outputAudioMixerGroup;
+                placeAudioSource.volume = menuAudioSource.volume;
+                placeAudioSource.mute = menuAudioSource.mute;
+                placeAudioSource.ignoreListenerVolume = menuAudioSource.ignoreListenerVolume;
+                placeAudioSource.ignoreListenerPause = menuAudioSource.ignoreListenerPause;
+                placeAudioSource.spatialBlend = menuAudioSource.spatialBlend;
+            }
         }
 
         placeAudioSource.Play();
