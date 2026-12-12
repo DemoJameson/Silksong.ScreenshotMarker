@@ -1,6 +1,7 @@
 using HarmonyLib;
 using Newtonsoft.Json;
 using Silksong.ScreenshotMarker.Extensions;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -317,6 +318,38 @@ public partial class MarkerManager {
         }
     }
 
+    private static readonly Version DlcMinimumVersion = new(1, 1, 33339);
+    private static bool? isDlcVersion;
+
+    private static bool IsDlcVersion() {
+        if (isDlcVersion.HasValue) {
+            return isDlcVersion.Value;
+        }
+
+        isDlcVersion = Version.TryParse(Application.version, out Version? gameVersion) && gameVersion >= DlcMinimumVersion;
+        return isDlcVersion.Value;
+    }
+
+    private static string? GetCurrentSceneGroupName(GameMap gameMap) {
+        if (!IsDlcVersion()) {
+            return null;
+        }
+
+        GameMapScene? scene = gameMap.currentScene;
+        if (!scene) {
+            return null;
+        }
+
+        Transform? sceneParent = scene.transform.parent;
+        Component? islandMapGroup = sceneParent ? sceneParent.GetComponent("GameMapIsolatedSceneGroup") : null;
+        return islandMapGroup ? sceneParent?.name : null;
+    }
+
+    private static bool IsMarkerVisibleOnMap(MarkerData markerData, string? sceneGroupName) {
+        string? markerSceneGroup = string.IsNullOrEmpty(markerData.SceneGroup) ? null : markerData.SceneGroup;
+        return markerSceneGroup == sceneGroupName;
+    }
+
     [HarmonyPatch(typeof(GameMap))]
     private static class GameMapPatches {
         [HarmonyPatch(nameof(GameMap.SetupMapMarkers))]
@@ -330,10 +363,16 @@ public partial class MarkerManager {
                 return;
             }
 
+            string? sceneGroup = GetCurrentSceneGroupName(__instance);
             for (int i = 0; i < markerDataList.Count; i++) {
-                var marker = CreateMarker(__instance, i);
+                MarkerData markerData = markerDataList[i];
+                if (!IsMarkerVisibleOnMap(markerData, sceneGroup)) {
+                    continue;
+                }
+
+                var marker = CreateMarker(__instance, markerData, i);
                 marker.SetActive(value: true);
-                marker.transform.SetLocalPosition2D(markerDataList[i].Position);
+                marker.transform.SetLocalPosition2D(markerData.Position);
             }
         }
 
@@ -345,6 +384,7 @@ public partial class MarkerManager {
             }
 
             spawnedMapMarkers.Clear();
+            markerDataByObject.Clear();
             ScreenshotPreview.Hide();
         }
     }
@@ -388,13 +428,7 @@ public partial class MarkerManager {
 
 
     private static bool TryGetMarkerData(InvMarker invMarker, out MarkerData markerData) {
-        if (invMarker.Index < 0 || invMarker.Index >= markerDataList.Count) {
-            markerData = null!;
-            return false;
-        }
-
-        markerData = markerDataList[invMarker.Index];
-        return true;
+        return markerDataByObject.TryGetValue(invMarker.gameObject, out markerData!);
     }
 
     private static bool TryGetMarkerScreenPosition(MapMarkerMenu menu, GameObject marker, out Vector3 screenPoint) {

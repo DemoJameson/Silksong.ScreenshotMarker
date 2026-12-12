@@ -18,6 +18,7 @@ namespace Silksong.ScreenshotMarker;
 public partial class MarkerManager : PluginComponent {
     private static List<MarkerData> markerDataList = [];
     private static List<GameObject> spawnedMapMarkers = [];
+    private static readonly Dictionary<GameObject, MarkerData> markerDataByObject = [];
     private static Sprite sprite;
     private static string markerNamePrefix = "ScreenshotMarker_";
     private static MapMarkerMenu.MarkerTypes ScreenshotMarkerType = (MapMarkerMenu.MarkerTypes)9527;
@@ -41,6 +42,7 @@ public partial class MarkerManager : PluginComponent {
             Destroy(marker);
         }
 
+        markerDataByObject.Clear();
         Destroy(sprite);
         Destroy(placeAudioSource);
     }
@@ -95,12 +97,14 @@ public partial class MarkerManager : PluginComponent {
         var gameManager = GameManager._instance;
         var gameMap = gameManager.gameMap;
         gameMap.UpdateCurrentScene();
+        string? sceneGroup = GetCurrentSceneGroupName(gameMap);
         var currentPosition = gameMap.GetMapPosition(HeroController._instance.transform.position, gameMap.currentScene,
             gameMap.currentSceneObj, gameMap.currentScenePos, gameMap.currentSceneSize);
 
         // 移除附近的截图标记
         foreach (var data in markerDataList.ToList()) {
-            if (Vector2.Distance(data.Position, currentPosition) < 0.1f) {
+            if (IsMarkerVisibleOnMap(data, sceneGroup) &&
+                Vector2.Distance(data.Position, currentPosition) < 0.1f) {
                 RemoveMarkerData(data);
             }
         }
@@ -109,10 +113,11 @@ public partial class MarkerManager : PluginComponent {
         string filePath = GetScreenshotFilePath(saveSlot, fileName);
 
         var markerData = new MarkerData {
-            Name = gameManager.sceneName,
+            Name = gameMap.currentScene ? gameMap.currentScene.Name : gameManager.sceneName,
             Time = DateTime.Now,
             FileName = fileName,
-            Position = currentPosition
+            Position = currentPosition,
+            SceneGroup = sceneGroup
         };
 
         Directory.CreateDirectory(GetScreenshotPath(saveSlot));
@@ -132,11 +137,7 @@ public partial class MarkerManager : PluginComponent {
         placeAudioSource.Play();
     }
 
-    private static GameObject CreateMarker(GameMap gameMap, int index) {
-        if (spawnedMapMarkers.Count > index) {
-            return spawnedMapMarkers[index];
-        }
-
+    private static GameObject CreateMarker(GameMap gameMap, MarkerData markerData, int index) {
         GameObject newObject = Instantiate(gameMap.mapMarkerTemplates[0], gameMap.markerParent);
         newObject.name = $"{markerNamePrefix}{index}";
 
@@ -149,6 +150,7 @@ public partial class MarkerManager : PluginComponent {
         var invMarker = newObject.GetComponentInChildren<InvMarker>();
         invMarker.Colour = ScreenshotMarkerType;
         invMarker.Index = index;
+        markerDataByObject[invMarker.gameObject] = markerData;
 
         spawnedMapMarkers.Add(newObject);
         return newObject;
