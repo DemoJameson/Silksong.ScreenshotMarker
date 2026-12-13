@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.2
+* fix: Fixed stuttering during normal gameplay while the map is closed.
+
 ## 1.3.1
 * fix: Keep screenshot markers isolated to their own island map in the Sea of Sorrow DLC.
 * fix: The screenshot volume does not follow the game settings.
