@@ -120,6 +120,11 @@ public partial class MarkerManager {
             return;
         }
 
+        if (!mapManager.gameObject.activeInHierarchy) {
+            ScreenshotPreview.Hide();
+            return;
+        }
+
         if (menu.inPlacementMode) {
             UpdatePreview(menu);
             return;
@@ -135,15 +140,12 @@ public partial class MarkerManager {
     }
 
     private static InventoryCursor? FindActiveMapCursor(InventoryMapManager mapManager) {
-        foreach (InventoryCursor cursor in mapManager.GetComponentsInChildren<InventoryCursor>(true)) {
-            if (cursor && cursor.enabled && cursor.gameObject.activeInHierarchy) {
-                return cursor;
-            }
+        if (!mapManager.gameObject.activeInHierarchy) {
+            return null;
         }
 
-        foreach (InventoryCursor cursor in Resources.FindObjectsOfTypeAll<InventoryCursor>()) {
-            if (cursor && cursor.enabled && cursor.gameObject.activeInHierarchy &&
-                cursor.GetComponentInParent<InventoryMapManager>() == mapManager) {
+        foreach (InventoryCursor cursor in mapManager.GetComponentsInChildren<InventoryCursor>(true)) {
+            if (cursor && cursor.enabled && cursor.gameObject.activeInHierarchy) {
                 return cursor;
             }
         }
